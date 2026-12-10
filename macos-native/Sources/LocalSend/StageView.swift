@@ -138,6 +138,17 @@ struct DeviceView: View {
     @State private var isHovered = false
 
     private var transfer: Transfer? { model.transfer(to: device.id) }
+    /// What the device sends, when nothing is sent to it.
+    private var reception: Reception? { transfer == nil ? model.reception(from: device) : nil }
+    private var ring: Transfer.State? {
+        switch reception?.state {
+        case nil: transfer?.state
+        case .asking: .waiting
+        case .receiving(let fraction): .sending(fraction: fraction)
+        case .received, .message: .sent
+        case .failed: nil
+        }
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -145,7 +156,7 @@ struct DeviceView: View {
                 withAnimation(.snappy(duration: 0.25), click)
             } label: {
                 AvatarView(symbol: device.symbol, seed: device.id, size: 76)
-                    .overlay { TransferRing(state: transfer?.state, isSelected: isSelected || isTargeted) }
+                    .overlay { TransferRing(state: ring, isSelected: isSelected || isTargeted) }
                     .overlay(alignment: .bottomTrailing) { badge }
                     .contentShape(.circle)
             }
@@ -186,13 +197,21 @@ struct DeviceView: View {
         .onHover { isHovered = $0 }
         .animation(.snappy(duration: 0.2), value: isHovered)
         .animation(.snappy, value: transfer?.state)
+        .animation(.snappy, value: reception?.state)
         .contextMenu { menu }
     }
 
     private var isFailed: Bool { if case .failed = transfer?.state { true } else { false } }
 
     private var status: String {
-        switch transfer?.state {
+        switch reception?.state {
+        case nil, .failed, .message: break
+        case .asking: return "Wants to send"
+        case .receiving(let fraction):
+            return "Receiving \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+        case .received: return "Received"
+        }
+        return switch transfer?.state {
         case nil: device.model ?? ""
         case .queued: "Queued"
         case .preparing: "Preparing…"
@@ -205,7 +224,7 @@ struct DeviceView: View {
     }
 
     @ViewBuilder private var badge: some View {
-        switch transfer?.state {
+        switch ring {
         case .sent: Badge(symbol: "checkmark", color: .green)
         case .failed: Badge(symbol: "exclamationmark", color: .red)
         case nil where isSelected: Badge(symbol: "checkmark", color: .accentColor)

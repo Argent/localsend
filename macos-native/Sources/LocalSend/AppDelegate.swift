@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model: AppModel
     let state = WindowState()
     private(set) lazy var window = MainWindow(model: model, state: state)
-    private(set) lazy var panel = ReceptionPanel(model: model)
+    private(set) lazy var panel = ReceptionPanel(model: model, state: state)
     private(set) lazy var pickerWindow = PickerWindow(model: model)
     private var statusItem: StatusItem?
     private(set) var settingsWindow: NSWindow?
@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             NSSound(named: sound)?.play()
         }
+        model.keepsReception = { [self] in window.isVisible }
         model.onReceivedFiles = { urls in
             // Lets the folder in the Dock bounce.
             for url in urls {
@@ -145,9 +146,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         model.setActive(window.occlusionState.contains(.visible) || model.picker != nil)
+        windowChanged()
     }
 
-    func windowDidBecomeKey(_ notification: Notification) { model.setActive(true) }
+    func windowDidBecomeKey(_ notification: Notification) {
+        model.setActive(true)
+        windowChanged()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) { windowChanged() }
+    func applicationDidResignActive(_ notification: Notification) { windowChanged() }
+
+    func windowWillClose(_ notification: Notification) { model.clearKeptReception() }
+
+    private func windowChanged() {
+        let isFront = NSApp.isActive && window.isVisible && window.occlusionState.contains(.visible)
+        if state.isFront != isFront { state.isFront = isFront }
+    }
 
     // MARK: Menu
 

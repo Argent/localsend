@@ -3,12 +3,12 @@ import LocalSendCore
 import SwiftUI
 
 /// The panel in the corner of the screen that asks about incoming transfers
-/// and shows how they go.
+/// and shows how they go, unless the user is in the main window.
 final class ReceptionPanel: NSPanel {
     private static let width: CGFloat = 348
     private let hosting: ClickThroughView<ReceptionContainer>
 
-    init(model: AppModel) {
+    init(model: AppModel, state: WindowState) {
         hosting = ClickThroughView(rootView: ReceptionContainer(model: model))
         hosting.sizingOptions = [.intrinsicContentSize]
         super.init(
@@ -32,9 +32,13 @@ final class ReceptionPanel: NSPanel {
         contentView = glass
 
         onChanges { [weak self] in
-            let reception = model.reception
+            // Read at once, so that all of them are observed.
+            let (isNews, isFront, hasCard) = (model.isReceptionNews, state.isFront, state.hasCard(model))
+            _ = model.reception
+            // The main window shows it instead, when nothing covers that.
+            let isShown = isNews && (!isFront || hasCard)
             // The views have to update before their size is known.
-            DispatchQueue.main.async { self?.update(isShown: reception != nil) }
+            DispatchQueue.main.async { self?.update(isShown: isShown) }
         }
     }
 
@@ -56,16 +60,18 @@ final class ReceptionPanel: NSPanel {
     }
 }
 
-/// A button that does not look disabled in a panel that is never active.
-private struct PanelButtonStyle: ButtonStyle {
+/// A button that does not look disabled in a window that is not active.
+private struct ReceptionButtonStyle: ButtonStyle {
     var isProminent = false
+    var isWide = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: isWide ? .infinity : nil)
             .padding(.vertical, 6)
+            .padding(.horizontal, isWide ? 0 : 14)
             .contentShape(.capsule)
             .background(isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.1)), in: .capsule)
             .opacity(configuration.isPressed ? 0.7 : 1)
@@ -111,7 +117,7 @@ struct ReceptionView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.numericText())
                 }
-                HStack(spacing: 8) { buttons }
+                HStack(spacing: 8) { ReceptionButtons(model: model, reception: reception, place: .panel) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -122,15 +128,9 @@ struct ReceptionView: View {
 
     private var isMessage: Bool { if case .message = reception.state { true } else { false } }
 
-    private var what: String {
-        let size = request.totalBytes.formatted(.byteCount(style: .file))
-        return request.files.count == 1
-            ? "“\(request.files[0].name)” (\(size))" : "\(request.files.count) files (\(size))"
-    }
-
     private var text: String {
         switch reception.state {
-        case .asking: "would like to send you \(what)."
+        case .asking: "would like to send you \(request.what) (\(request.totalBytes.formatted(.byteCount(style: .file))))."
         case .receiving(let fraction): "Receiving \(fraction.formatted(.percent.precision(.fractionLength(0))))"
         case .received(let urls): urls.count == 1 ? "Received “\(urls[0].lastPathComponent)”." : "Received \(urls.count) items."
         case .message(let message): message
@@ -145,51 +145,74 @@ struct ReceptionView: View {
         default: EmptyView()
         }
     }
+}
 
-    @ViewBuilder private var buttons: some View {
+/// What the user can do with a reception.
+struct ReceptionButtons: View {
+    enum Place { case panel, window }
+
+    let model: AppModel
+    let reception: Reception
+    let place: Place
+
+    var body: some View {
         switch reception.state {
         case .asking:
-            wide("Decline") { model.dismissReception() }.buttonStyle(PanelButtonStyle())
-            wide("Accept") { withAnimation { model.accept() } }.buttonStyle(PanelButtonStyle(isProminent: true))
+            button("Decline") { model.dismissReception() }
+            button("Accept", isProminent: true) { withAnimation { model.accept() } }
         case .receiving:
-            wide("Cancel") { model.dismissReception() }.buttonStyle(PanelButtonStyle())
+            button("Cancel") { model.dismissReception() }
         case .received(let urls):
-            wide("Show in Finder") {
+            button("Show in Finder", isProminent: place == .window && urls.count > 1) {
                 NSWorkspace.shared.activateFileViewerSelecting(urls)
-                model.dismissReception()
+                closePanel()
             }
-            .buttonStyle(PanelButtonStyle())
             if urls.count == 1 {
-                wide("Open") {
+                button("Open", isProminent: true) {
                     NSWorkspace.shared.open(urls[0])
-                    model.dismissReception()
+                    closePanel()
                 }
-                .buttonStyle(PanelButtonStyle(isProminent: true))
-            } else {
-                wide("Done") { model.dismissReception() }.buttonStyle(PanelButtonStyle(isProminent: true))
+            } else if place == .panel {
+                button("Done", isProminent: true) { model.dismissReception() }
             }
+            if place == .window { closeButton }
         case .message(let message):
-            wide("Close") { model.dismissReception() }.buttonStyle(PanelButtonStyle())
+            if place == .panel { button("Close") { model.dismissReception() } }
             if let link = ShelfItem.link(in: message) {
-                wide("Open Link") {
+                button("Open Link", isProminent: true) {
                     NSWorkspace.shared.open(link)
                     model.dismissReception()
                 }
-                .buttonStyle(PanelButtonStyle(isProminent: true))
             } else {
-                wide("Copy") {
+                button("Copy", isProminent: true) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message, forType: .string)
                     model.dismissReception()
                 }
-                .buttonStyle(PanelButtonStyle(isProminent: true))
             }
+            if place == .window { closeButton }
         case .failed:
-            wide("Close") { model.dismissReception() }.buttonStyle(PanelButtonStyle())
+            if place == .panel { button("Close") { model.dismissReception() } } else { closeButton }
         }
     }
 
-    private func wide(_ title: String, action: @escaping () -> Void) -> some View {
+    /// In the window, the items stay for more.
+    private func closePanel() {
+        if place == .panel { model.dismissReception() }
+    }
+
+    private func button(
+        _ title: String, isProminent: Bool = false, action: @escaping () -> Void
+    ) -> some View {
         Button(title, action: action)
+            .buttonStyle(ReceptionButtonStyle(isProminent: isProminent, isWide: place == .panel))
+    }
+
+    private var closeButton: some View {
+        Button("Close", systemImage: "xmark.circle.fill") { model.dismissReception() }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Close")
     }
 }

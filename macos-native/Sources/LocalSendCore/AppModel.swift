@@ -103,6 +103,11 @@ public final class AppModel {
     public private(set) var shelfSize: Int64?
     public private(set) var transfers: [Transfer] = []
     public private(set) var reception: Reception?
+    /// Whether the reception deserves attention outside of the main window.
+    public private(set) var isReceptionNews = false
+    /// Whether what was received stays until the user closes it. It does in the
+    /// main window, and goes away by itself where there is only the panel.
+    @ObservationIgnored public var keepsReception: () -> Bool = { false }
     public var history: [HistoryEntry] { preferences.history }
     /// The fingerprints the user selected. Can contain devices that went away.
     private var selected: Set<String> = []
@@ -591,6 +596,17 @@ public final class AppModel {
         restartIfPending()
     }
 
+    /// The reception that comes from this device, when it is still news.
+    public func reception(from device: Device) -> Reception? {
+        guard isReceptionNews, let reception, reception.request.fingerprint == device.id else { return nil }
+        return reception
+    }
+
+    /// Forgets what the main window kept, when that closes.
+    public func clearKeptReception() {
+        if !isReceptionNews, reception?.isOver == true { reception = nil }
+    }
+
     /// Keeps the panel open while the pointer is over it.
     public func holdReception(_ hold: Bool) {
         dismissTask?.cancel()
@@ -600,6 +616,7 @@ public final class AppModel {
     private func show(_ reception: Reception?) {
         dismissTask?.cancel()
         self.reception = reception
+        isReceptionNews = reception != nil
         dismissLater()
     }
 
@@ -609,7 +626,9 @@ public final class AppModel {
         if case .message = reception.state { return }
         dismissTask = Task { [weak self, panelDuration] in
             try? await Task.sleep(for: panelDuration)
-            if !Task.isCancelled { self?.reception = nil }
+            guard let self, !Task.isCancelled else { return }
+            isReceptionNews = false
+            if !keepsReception() { self.reception = nil }
         }
     }
 

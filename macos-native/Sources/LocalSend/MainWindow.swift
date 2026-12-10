@@ -19,8 +19,26 @@ final class WindowState {
     var sheet: Sheet?
     /// Set while something is dragged over the window.
     var drag: Drag?
+    /// Whether the user sees the window and works with it.
+    var isFront = false
     /// Where the devices are, in window coordinates with the origin at the top left.
     @ObservationIgnored var deviceFrames: [String: CGRect] = [:]
+}
+
+extension AppModel {
+    /// The main window asks for the PIN of this transfer. The picker asks for the
+    /// PIN of its own ones.
+    var pinTransfer: Transfer? {
+        guard let transfer = transferNeedingPIN else { return nil }
+        return picker?.transfers.contains(transfer.id) == true ? nil : transfer
+    }
+}
+
+extension WindowState {
+    /// Whether a card covers the main window.
+    func hasCard(_ model: AppModel) -> Bool {
+        model.link != nil || sheet != nil || model.pinTransfer != nil
+    }
 }
 
 /// The main window. Things can be dropped anywhere on it.

@@ -15,6 +15,7 @@ The LocalSend project does not accept AI-generated contributions, so do not send
 - **Device first:** Click a device. Drop items anywhere on the window.
 - **Collect mode:** Items stay on the shelf until you press Send.
 - **Instant mode:** An item goes to the selected device as soon as you drop it. If no device is selected, the item goes to the device that you click next.
+- **Receive:** A request appears in the main window, and in a panel when you use another app. What you received stays in the main window until you close it. You can drag it from there.
 - **Finder:** Right-click an item and choose "Send to LocalSend". Click a device in the window that opens. The click sends the item.
 - **Dock and menu bar:** Drop items on one of the icons to open the same window.
 - **Share menu:** Choose LocalSend to open the same window.

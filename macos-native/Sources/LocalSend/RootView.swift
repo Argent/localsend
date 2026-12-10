@@ -8,11 +8,19 @@ struct RootView: View {
     var body: some View {
         VStack(spacing: 0) {
             StageView(model: model, state: state)
+            if let reception = model.reception {
+                IncomingView(model: model, reception: reception)
+                    .id(reception.id)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             ShelfView(model: model, state: state)
                 .padding(.horizontal, 18)
             FooterView(model: model)
                 .padding(.vertical, 10)
         }
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: model.reception?.id)
         .overlay {
             if state.drag != nil {
                 RoundedRectangle(cornerRadius: Glass.cornerRadius - 3, style: .continuous)
@@ -23,7 +31,7 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .glassCard(isPresented: model.link != nil || state.sheet != nil || pinTransfer != nil) {
+        .glassCard(isPresented: state.hasCard(model)) {
             // One at a time.
             if let link = model.link {
                 LinkSheet(model: model, link: link)
@@ -32,16 +40,10 @@ struct RootView: View {
                 case .text: TextSheet(model: model) { state.sheet = nil }
                 case .address: AddressSheet(model: model) { state.sheet = nil }
                 }
-            } else if let pinTransfer {
+            } else if let pinTransfer = model.pinTransfer {
                 PINSheet(model: model, transfer: pinTransfer).id(pinTransfer.id)
             }
         }
-    }
-
-    private var pinTransfer: Transfer? {
-        guard let transfer = model.transferNeedingPIN else { return nil }
-        // The picker asks for the PIN of its own transfers.
-        return model.picker?.transfers.contains(transfer.id) == true ? nil : transfer
     }
 }
 

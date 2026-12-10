@@ -62,7 +62,11 @@
                 pasteboard.writeObjects(words.dropFirst().map { NSURL(fileURLWithPath: $0) })
                 var error: NSString = ""
                 app.sendFromService(pasteboard, userData: nil, error: &error)
-            case "hide": app.window.orderOut(nil)
+            // As if the user worked in the main window.
+            case "front": app.state.isFront = words[1] == "yes"
+            case "panel": print("panel=\(app.panel.isVisible)")
+            case "hide": app.window.close()
+            case "show": app.window.orderFrontRegardless()
             case "link": words[1] == "receive" ? model.receiveViaLink() : model.shareViaLink()
             case "copy":
                 NSPasteboard.general.clearContents()

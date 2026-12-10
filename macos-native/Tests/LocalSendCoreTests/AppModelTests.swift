@@ -386,6 +386,36 @@ struct AppModelTests {
         #expect(model.history.map(\.path) == ["/tmp/a", "/tmp/b"])
     }
 
+    @Test func keepsWhatWasReceivedInTheMainWindow() async throws {
+        func receive(_ id: String) {
+            engine.onEvent(.incoming(request(id: id)))
+            model.accept()
+            engine.onEvent(
+                .receiveEnded(
+                    sessionId: id, outcome: .finished, paths: ["/tmp/a"], finishedFiles: 1, failedFiles: 0, error: nil))
+        }
+        model.panelDuration = .milliseconds(20)
+        receive("S")
+        #expect(model.isReceptionNews)
+        #expect(model.reception(from: phone) != nil)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.reception == nil, "only the panel showed it")
+
+        model.keepsReception = { true }
+        receive("S2")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.reception?.state == .received([URL(filePath: "/tmp/a")]))
+        #expect(!model.isReceptionNews)
+        #expect(model.reception(from: phone) == nil)
+
+        model.clearKeptReception()
+        #expect(model.reception == nil, "the window is closed")
+
+        engine.onEvent(.incoming(request(id: "S3")))
+        model.clearKeptReception()
+        #expect(model.reception?.state == .asking, "a question stays")
+    }
+
     @Test func declinesAndCancels() {
         engine.onEvent(.incoming(request()))
         model.dismissReception()
