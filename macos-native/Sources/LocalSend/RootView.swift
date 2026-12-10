@@ -23,7 +23,7 @@ struct RootView: View {
         .animation(.spring(duration: 0.4, bounce: 0.2), value: model.reception?.id)
         .overlay {
             if state.drag != nil {
-                RoundedRectangle(cornerRadius: Glass.cornerRadius - 3, style: .continuous)
+                RoundedRectangle(cornerRadius: Glass.windowCornerRadius - 3, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 3)
                     .padding(3)
                     .ignoresSafeArea()

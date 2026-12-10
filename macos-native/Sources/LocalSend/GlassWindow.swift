@@ -4,6 +4,8 @@ import SwiftUI
 /// Puts views on a sheet of Liquid Glass that shows what is behind the window.
 enum Glass {
     static let cornerRadius: CGFloat = 26
+    /// macOS cuts the corners of windows with this radius.
+    static let windowCornerRadius: CGFloat = 16
 
     static func sheet(_ content: some View, cornerRadius: CGFloat = cornerRadius) -> NSGlassEffectView {
         #if HARNESS
@@ -38,7 +40,9 @@ class GlassWindow: NSWindow {
         titlebarSeparatorStyle = .none
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
-        contentView = Glass.sheet(content)
+        // No round corners: macOS cuts them, and next to a different radius the
+        // shadow of the glass shows.
+        contentView = Glass.sheet(content, cornerRadius: 0)
     }
 }
 

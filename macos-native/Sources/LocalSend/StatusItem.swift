@@ -6,7 +6,7 @@ final class StatusItem {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     init(onDrop: @escaping ([ShelfItem]) -> Void) {
-        let image = NSImage(named: "StatusBarItemIcon")
+        let image = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg").flatMap(NSImage.init(contentsOf:))
         image?.size = NSSize(width: 18, height: 18)
         image?.isTemplate = true
         item.button?.image = image

@@ -2,7 +2,7 @@
 
 This folder contains a native macOS user interface for LocalSend. It looks and works like AirDrop. It replaces the Flutter app on the Mac and uses the same protocol code, `packages/core`.
 
-The app keeps the name, the bundle identifier, the icon, and the data of LocalSend:
+The app keeps the name, the bundle identifier, and the data of LocalSend. Only the icon is new.
 
 - **Data:** The app reads and writes the same settings, favorites, history, and device identity.
 - **Other devices:** They see the same device. They need no change.

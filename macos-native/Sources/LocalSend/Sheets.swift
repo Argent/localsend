@@ -11,7 +11,7 @@ extension View {
             .overlay {
                 if isPresented {
                     ZStack {
-                        RoundedRectangle(cornerRadius: Glass.cornerRadius, style: .continuous)
+                        Rectangle()
                             .fill(.black.opacity(0.22))
                             .ignoresSafeArea()
                             .contentShape(.rect)

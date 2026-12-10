@@ -64,6 +64,25 @@
                 app.sendFromService(pasteboard, userData: nil, error: &error)
             // As if the user worked in the main window.
             case "front": app.state.isFront = words[1] == "yes"
+            case "radius":
+                for window in NSApp.windows where window.isVisible {
+                    let selector = Selector(("_cornerRadius"))
+                    typealias Getter = @convention(c) (NSObject, Selector) -> CGFloat
+                    let radius = unsafeBitCast(window.method(for: selector), to: Getter.self)(window, selector)
+                    print("radius \(window.title) \(radius)")
+                }
+            // Draws the windows like those of an active app.
+            case "active":
+                for name in ["_hasActiveAppearance", "_hasKeyAppearance", "_hasMainAppearance", "isKeyWindow", "isMainWindow"] {
+                    guard let method = class_getInstanceMethod(NSWindow.self, Selector((name))) else { print("no \(name)"); continue }
+                    let yes: @convention(block) (NSObject) -> Bool = { _ in true }
+                    method_setImplementation(method, imp_implementationWithBlock(yes))
+                }
+                for window in NSApp.windows where window.isVisible {
+                    window.becomeKey()
+                    window.becomeMain()
+                    window.invalidateShadow()
+                }
             case "panel": print("panel=\(app.panel.isVisible)")
             case "hide": app.window.close()
             case "show": app.window.orderFrontRegardless()

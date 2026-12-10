@@ -29,7 +29,8 @@ cp "$binary" "$app/Contents/MacOS/LocalSend"
 strip -x "$app/Contents/MacOS/LocalSend"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp ../LICENSE "$app/Contents/Resources/LICENSE"
-xcrun actool ../app/macos/Runner/Assets.xcassets --compile "$app/Contents/Resources" \
+cp Resources/MenuBarIcon.svg "$app/Contents/Resources/MenuBarIcon.svg"
+xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
     --app-icon AppIcon --platform macosx --minimum-deployment-target 26.0 \
     --output-partial-info-plist "$(mktemp)" --errors >/dev/null
 
@@ -42,7 +43,7 @@ extension() {
         -target "$(uname -m)-apple-macos26.0" -framework Cocoa -framework "$2" \
         -Xlinker -e -Xlinker _NSExtensionMain "$1/$1.swift" -o "$bundle/Contents/MacOS/$1"
     if [[ "$1" == ShareExtension ]]; then
-        cp ../app/macos/ShareExtension/icon.icns "$bundle/Contents/Resources/icon.icns"
+        cp "$app/Contents/Resources/AppIcon.icns" "$bundle/Contents/Resources/icon.icns"
     fi
     codesign --force --sign - --options runtime --entitlements "$1/$1.entitlements" "$bundle"
 }
