@@ -9,6 +9,32 @@ The app keeps the name, the bundle identifier, and the data of LocalSend. Only t
 
 The LocalSend project does not accept AI-generated contributions, so do not send this code upstream.
 
+## Install
+
+You need a Mac with Apple silicon and macOS 26 or later. Replace `OWNER` with the owner of this repository.
+
+1. If the official app is installed, remove it. Your settings stay.
+
+   ```sh
+   brew uninstall --cask localsend
+   ```
+
+2. Install this app.
+
+   ```sh
+   brew install --cask OWNER/tap/localsend-native
+   ```
+
+3. Apple did not notarize this app, so macOS blocks it at first. Allow it.
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/LocalSend.app
+   ```
+
+4. Open LocalSend. If macOS asks for access to the data of LocalSend or to the local network, click Allow.
+
+To update the app, run `brew upgrade --cask localsend-native`. Do step 3 again if macOS blocks the new version.
+
 ## Use
 
 - **Drop first:** Drop items anywhere on the window. Click a device.
@@ -36,7 +62,9 @@ The app has an ad-hoc signature and runs in the App Sandbox. The bundle identifi
 
 macOS protects this data from apps with a different signature. At the first start, macOS asks for permission. Click Allow. If you do not allow it, macOS closes the app. macOS can ask again after each build.
 
-To return to the official app, run `brew reinstall --cask localsend`. An upgrade through Homebrew also installs the official app.
+To return to the official app, remove this one and run `brew install --cask localsend`.
+
+To publish a version on GitHub and in the Homebrew tap, push all commits and run `./release.sh VERSION`.
 
 ### Finder menu
 

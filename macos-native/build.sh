@@ -18,7 +18,17 @@ fi
 
 # Objects of C dependencies follow this, too.
 export MACOSX_DEPLOYMENT_TARGET=26.0
-(cd .. && cargo build --release --package localsend-bridge)
+# The app must not contain the folders of the Mac that built it. With --target,
+# the flags do not apply to the tools of the build.
+root="$(cd .. && pwd)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+host="$(rustc -vV | sed -n 's/^host: //p')"
+(
+    cd ..
+    RUSTFLAGS="--remap-path-prefix=$root=/localsend --remap-path-prefix=$cargo_home=/cargo" \
+        cargo build --release --package localsend-bridge --target "$host"
+    cp "target/$host/release/liblocalsend_bridge.a" target/release/
+)
 
 swift build --configuration release --scratch-path "$scratch" ${flags[@]+"${flags[@]}"}
 binary="$(swift build --configuration release --scratch-path "$scratch" --show-bin-path)/LocalSend"
