@@ -11,7 +11,7 @@ The LocalSend project does not accept AI-generated contributions, so do not send
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 26 or later. Replace `OWNER` with the owner of this repository.
+You need a Mac with Apple silicon and macOS 26 or later.
 
 1. If the official app is installed, remove it. Your settings stay.
 
@@ -22,7 +22,7 @@ You need a Mac with Apple silicon and macOS 26 or later. Replace `OWNER` with th
 2. Install this app.
 
    ```sh
-   brew install --cask OWNER/tap/localsend-native
+   brew install --cask Argent/tap/localsend-native
    ```
 
 3. Apple did not notarize this app, so macOS blocks it at first. Allow it.
