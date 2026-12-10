@@ -92,7 +92,8 @@ public final class Preferences {
         func choice<T: RawRepresentable>(_ value: String?, _ fallback: T) -> T where T.RawValue == String {
             value.flatMap { T(rawValue: $0) } ?? fallback
         }
-        deviceName = string("alias") ?? Mac.name
+        let storedName = string("alias") ?? ""
+        deviceName = storedName.isEmpty ? RandomName.make() : storedName
         pin = string("receive_pin") ?? ""
         theme = choice(string("theme"), .system)
         savesHistory = defaults.object(forKey: "flutter.ls_save_to_history") as? Bool ?? true
@@ -114,6 +115,8 @@ public final class Preferences {
         if !defaults.dictionaryRepresentation().keys.contains(where: { $0.hasPrefix("flutter.ls_") }) {
             set(Self.version, "version")
         }
+        // Other devices have to see the same name each time.
+        if storedName.isEmpty { set(deviceName, "alias") }
     }
 
     private func set(_ value: Any?, _ key: String) { defaults.set(value, forKey: "flutter.ls_" + key) }
@@ -206,8 +209,7 @@ public nonisolated struct NetworkOptions: Equatable, Sendable {
 }
 
 public nonisolated enum Mac {
-    /// The kind of Mac, like "MacBook Pro". It names this Mac on the network by
-    /// default, because the computer name often contains the owner's name.
+    /// The kind of Mac, like "MacBook Pro".
     public static let name: String = {
         let entry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
         defer { if entry != 0 { IOObjectRelease(entry) } }

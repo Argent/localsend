@@ -12,9 +12,22 @@ struct SettingsView: View {
         @Bindable var preferences = model.preferences
         Form {
             Section {
-                TextField("Device name", text: $name)
-                    .onSubmit(apply)
-                    .accessibilityIdentifier("deviceName")
+                LabeledContent("Device name") {
+                    HStack(spacing: 8) {
+                        TextField("Device name", text: $name)
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .onSubmit(apply)
+                            .accessibilityIdentifier("deviceName")
+                        Button("Random Name", systemImage: "dice") {
+                            name = RandomName.make()
+                            apply()
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Choose a random name")
+                    }
+                }
                 LabeledContent("Save to") {
                     Button(preferences.destination.lastPathComponent, systemImage: "folder", action: chooseFolder)
                         .contextMenu { Button("Use Downloads") { model.setDestination(nil) } }

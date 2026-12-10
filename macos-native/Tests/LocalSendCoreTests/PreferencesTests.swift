@@ -53,6 +53,17 @@ struct PreferencesTests {
         #expect(identity == StoredIdentity(certificate: "C", privateKey: "K"))
     }
 
+    @Test func keepsTheRandomName() throws {
+        let name = Preferences(defaults: defaults).deviceName
+        let words = name.split(separator: " ").map(String.init)
+        try #require(words.count == 2)
+        #expect(RandomName.adjectives.contains(words[0]))
+        #expect(RandomName.fruits.contains(words[1]))
+        #expect(defaults.string(forKey: "flutter.ls_alias") == name)
+        #expect(Preferences(defaults: defaults).deviceName == name)
+        #expect(defaults.integer(forKey: "flutter.ls_version") == 4)
+    }
+
     @Test func writesWhatTheFlutterAppReads() throws {
         let preferences = Preferences(defaults: defaults)
         #expect(defaults.integer(forKey: "flutter.ls_version") == 4)
