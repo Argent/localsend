@@ -1,0 +1,137 @@
+import LocalSendCore
+import SwiftUI
+
+struct RootView: View {
+    let model: AppModel
+    let state: WindowState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StageView(model: model, state: state)
+            ShelfView(model: model, state: state)
+                .padding(.horizontal, 18)
+            FooterView(model: model)
+                .padding(.vertical, 10)
+        }
+        .overlay {
+            if state.drag != nil {
+                RoundedRectangle(cornerRadius: Glass.cornerRadius - 3, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 3)
+                    .padding(3)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .glassCard(isPresented: model.link != nil || state.sheet != nil || pinTransfer != nil) {
+            // One at a time.
+            if let link = model.link {
+                LinkSheet(model: model, link: link)
+            } else if let sheet = state.sheet {
+                switch sheet {
+                case .text: TextSheet(model: model) { state.sheet = nil }
+                case .address: AddressSheet(model: model) { state.sheet = nil }
+                }
+            } else if let pinTransfer {
+                PINSheet(model: model, transfer: pinTransfer).id(pinTransfer.id)
+            }
+        }
+    }
+
+    private var pinTransfer: Transfer? {
+        guard let transfer = model.transferNeedingPIN else { return nil }
+        // The picker asks for the PIN of its own transfers.
+        return model.picker?.transfers.contains(transfer.id) == true ? nil : transfer
+    }
+}
+
+/// Rings that spread from the shelf.
+struct RadarView: View {
+    /// Whether the rings move.
+    let isActive: Bool
+    let isDragging: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let spacing: CGFloat = 92
+
+    var body: some View {
+        let isPaused = !isActive || reduceMotion
+        TimelineView(.animation(minimumInterval: 1 / 40, paused: isPaused)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let phase = isPaused ? 0 : (time / 3.2).truncatingRemainder(dividingBy: 1)
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height + 30)
+                let reach = hypot(size.width / 2, size.height)
+                var radius = spacing * (0.6 + phase)
+                while radius < reach + spacing {
+                    let circle = Path(
+                        ellipseIn: CGRect(
+                            x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                    let fade = max(0, 1 - radius / reach) * min(1, radius / spacing)
+                    let color: Color = isDragging ? .accentColor : .primary
+                    context.stroke(
+                        circle, with: .color(color.opacity((isDragging ? 0.55 : 0.2) * fade)), lineWidth: 1.5)
+                    radius += spacing
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct FooterView: View {
+    let model: AppModel
+
+    var body: some View {
+        @Bindable var preferences = model.preferences
+        Menu {
+            Picker("Receive From", selection: $preferences.receivePolicy) {
+                ForEach(ReceivePolicy.allCases, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Button("Settings…") { NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil) }
+        } label: {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(text)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .contentShape(.capsule)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Who can send to this Mac")
+        .accessibilityLabel(text)
+        .accessibilityIdentifier("receivePolicy")
+    }
+
+    private var text: String {
+        switch model.status {
+        case .starting: "Starting…"
+        case .failed(let error): error
+        case .running:
+            switch model.preferences.receivePolicy {
+            case .everyone: "“\(model.preferences.deviceName)” receives from everyone"
+            case .favorites: "“\(model.preferences.deviceName)” receives from favorites only"
+            case .nobody: "“\(model.preferences.deviceName)” receives from no one"
+            }
+        }
+    }
+
+    private var color: Color {
+        switch model.status {
+        case .starting: .orange
+        case .failed: .red
+        case .running: model.preferences.receivePolicy == .nobody ? .secondary : .green
+        }
+    }
+}
