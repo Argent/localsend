@@ -1,6 +1,7 @@
 import AppKit
 import LocalSendCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The panel in the corner of the screen that asks about incoming transfers
 /// and shows how they go, unless the user is in the main window.
@@ -64,6 +65,7 @@ final class ReceptionPanel: NSPanel {
 private struct ReceptionButtonStyle: ButtonStyle {
     var isProminent = false
     var isWide = false
+    var isCompact = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -71,7 +73,9 @@ private struct ReceptionButtonStyle: ButtonStyle {
             .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .frame(maxWidth: isWide ? .infinity : nil)
             .padding(.vertical, 6)
-            .padding(.horizontal, isWide ? 0 : 14)
+            .padding(.horizontal, isWide ? 0 : isCompact ? 10 : 14)
+            .lineLimit(1)
+            .fixedSize(horizontal: !isWide, vertical: false)
             .contentShape(.capsule)
             .background(isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.1)), in: .capsule)
             .opacity(configuration.isPressed ? 0.7 : 1)
@@ -97,14 +101,7 @@ struct ReceptionView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            AvatarView(symbol: request.symbol, seed: request.fingerprint ?? request.alias, size: 48)
-                .overlay {
-                    if case .receiving(let fraction) = reception.state {
-                        TransferRing(state: .sending(fraction: fraction), isSelected: false)
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) { badge }
-                .padding(4)
+            picture.padding(4)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(request.alias).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -128,11 +125,35 @@ struct ReceptionView: View {
 
     private var isMessage: Bool { if case .message = reception.state { true } else { false } }
 
+    @ViewBuilder private var picture: some View {
+        let avatar = AvatarView(symbol: request.symbol, seed: request.fingerprint ?? request.alias, size: 48)
+        if case .received(let urls) = reception.state, urls.count == 1, Clipboard.isImage(urls[0]) {
+            // The image itself, and who sent it.
+            ItemThumbnail(item: ShelfItem(.file(urls[0])))
+                .frame(width: 48, height: 48)
+                .draggable(urls[0])
+                .overlay(alignment: .bottomTrailing) {
+                    AvatarView(symbol: request.symbol, seed: request.fingerprint ?? request.alias, size: 22)
+                        .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5) }
+                        .offset(x: 6, y: 5)
+                }
+        } else {
+            avatar
+                .overlay {
+                    if case .receiving(let fraction) = reception.state {
+                        TransferRing(state: .sending(fraction: fraction), isSelected: false)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) { badge }
+        }
+    }
+
     private var text: String {
         switch reception.state {
         case .asking: "would like to send you \(request.what) (\(request.totalBytes.formatted(.byteCount(style: .file))))."
         case .receiving(let fraction): "Receiving \(fraction.formatted(.percent.precision(.fractionLength(0))))"
         case .received(let urls): urls.count == 1 ? "Received “\(urls[0].lastPathComponent)”." : "Received \(urls.count) items."
+        case .copied(let name): "Copied “\(name)” to the clipboard."
         case .message(let message): message
         case .failed(let message): message
         }
@@ -140,7 +161,7 @@ struct ReceptionView: View {
 
     @ViewBuilder private var badge: some View {
         switch reception.state {
-        case .received: Badge(symbol: "checkmark", color: .green).scaleEffect(0.8).offset(x: 4, y: 4)
+        case .received, .copied: Badge(symbol: "checkmark", color: .green).scaleEffect(0.8).offset(x: 4, y: 4)
         case .failed: Badge(symbol: "exclamationmark", color: .red).scaleEffect(0.8).offset(x: 4, y: 4)
         default: EmptyView()
         }
@@ -157,12 +178,24 @@ struct ReceptionButtons: View {
 
     var body: some View {
         switch reception.state {
+        case .asking where reception.request.isSingleImage:
+            button("Decline") { model.dismissReception() }
+            button("Copy") { withAnimation { model.accept(copying: true) } }
+                .help("Put the image on the clipboard, without keeping a file")
+            button("Save", isProminent: true) { withAnimation { model.accept() } }
+                .help("Save the image in the folder for received files")
         case .asking:
             button("Decline") { model.dismissReception() }
             button("Accept", isProminent: true) { withAnimation { model.accept() } }
         case .receiving:
             button("Cancel") { model.dismissReception() }
         case .received(let urls):
+            if urls.count == 1, Clipboard.isImage(urls[0]) {
+                button("Copy") {
+                    Clipboard.copyImage(at: urls[0])
+                    closePanel()
+                }
+            }
             button("Show in Finder", isProminent: place == .window && urls.count > 1) {
                 NSWorkspace.shared.activateFileViewerSelecting(urls)
                 closePanel()
@@ -179,21 +212,34 @@ struct ReceptionButtons: View {
         case .message(let message):
             if place == .panel { button("Close") { model.dismissReception() } }
             if let link = ShelfItem.link(in: message) {
+                button("Copy") {
+                    Clipboard.copy(message)
+                    model.dismissReception()
+                }
                 button("Open Link", isProminent: true) {
                     NSWorkspace.shared.open(link)
                     model.dismissReception()
                 }
             } else {
+                button("Save") { withAnimation { model.saveMessage() } }
+                    .help("Save the text as a file in the folder for received files")
                 button("Copy", isProminent: true) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(message, forType: .string)
+                    Clipboard.copy(message)
                     model.dismissReception()
                 }
             }
             if place == .window { closeButton }
+        case .copied:
+            if place == .panel { button("Done", isProminent: true) { model.dismissReception() } } else { closeButton }
         case .failed:
             if place == .panel { button("Close") { model.dismissReception() } } else { closeButton }
         }
+    }
+
+    /// Three buttons of the same width do not fit in the panel.
+    private var hasThreeButtons: Bool {
+        guard place == .panel, case .received(let urls) = reception.state else { return false }
+        return urls.count == 1 && Clipboard.isImage(urls[0])
     }
 
     /// In the window, the items stay for more.
@@ -205,7 +251,10 @@ struct ReceptionButtons: View {
         _ title: String, isProminent: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button(title, action: action)
-            .buttonStyle(ReceptionButtonStyle(isProminent: isProminent, isWide: place == .panel))
+            .buttonStyle(
+                ReceptionButtonStyle(
+                    isProminent: isProminent, isWide: place == .panel && !hasThreeButtons,
+                    isCompact: hasThreeButtons))
     }
 
     private var closeButton: some View {
@@ -214,5 +263,31 @@ struct ReceptionButtons: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Close")
+    }
+}
+
+/// Puts received things on the clipboard.
+enum Clipboard {
+    static func isImage(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+    }
+
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Copies the image in its own format, and as TIFF for the apps that only
+    /// read that.
+    @discardableResult
+    static func copyImage(at url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        let item = NSPasteboardItem()
+        if let data = try? Data(contentsOf: url), let type = UTType(filenameExtension: url.pathExtension) {
+            item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier))
+        }
+        if let tiff = NSImage(contentsOf: url)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+        guard !item.types.isEmpty else { return false }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([item])
     }
 }

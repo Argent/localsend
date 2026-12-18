@@ -145,7 +145,7 @@ struct DeviceView: View {
         case nil: transfer?.state
         case .asking: .waiting
         case .receiving(let fraction): .sending(fraction: fraction)
-        case .received, .message: .sent
+        case .received, .copied, .message: .sent
         case .failed: nil
         }
     }
@@ -210,6 +210,7 @@ struct DeviceView: View {
         case .receiving(let fraction):
             return "Receiving \(fraction.formatted(.percent.precision(.fractionLength(0))))"
         case .received: return "Received"
+        case .copied: return "Copied"
         }
         return switch transfer?.state {
         case nil: device.model ?? ""
@@ -227,7 +228,6 @@ struct DeviceView: View {
         switch ring {
         case .sent: Badge(symbol: "checkmark", color: .green)
         case .failed: Badge(symbol: "exclamationmark", color: .red)
-        case nil where isSelected: Badge(symbol: "checkmark", color: .accentColor)
         default: EmptyView()
         }
     }

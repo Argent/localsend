@@ -29,8 +29,7 @@ struct ShelfView: View {
     // MARK: Empty
 
     @ViewBuilder private var placeholder: some View {
-        let isInstant = model.preferences.mode == .instant
-        Image(systemName: isInstant ? "bolt.fill" : "tray.and.arrow.down.fill")
+        Image(systemName: dropTarget == nil ? "tray.and.arrow.down.fill" : "paperplane.fill")
             .font(.system(size: 26, weight: .medium))
             .foregroundStyle(.tint)
             .frame(width: 44)
@@ -47,29 +46,25 @@ struct ShelfView: View {
             .controlSize(.large)
     }
 
-    private var target: String? {
-        if let id = state.drag?.device { return model.devices.first { $0.id == id }?.alias }
-        let selection = model.selection
-        return selection.count > 1 ? "\(selection.count) devices" : selection.first?.alias
+    /// The device that the dragged items go to when they are released.
+    private var dropTarget: String? {
+        state.drag?.device.flatMap { id in model.devices.first { $0.id == id }?.alias }
     }
 
     private var title: String {
-        let isInstant = model.preferences.mode == .instant
-        if state.drag != nil {
-            return isInstant && target != nil ? "Release to send to \(target!)" : "Release to add"
+        if state.drag != nil { return dropTarget.map { "Release to send to \($0)" } ?? "Release to add" }
+        let selection = model.selection
+        switch selection.count {
+        case 0: return "Drop anything here"
+        case 1: return "Drop what you want to send to \(selection[0].alias)"
+        default: return "Drop what you want to send to \(selection.count) devices"
         }
-        guard let target else { return "Drop anything here" }
-        return isInstant ? "Drop to send to \(target) right away" : "Drop what you want to send to \(target)"
     }
 
     private var subtitle: String {
-        if state.drag != nil { return "Files, folders, images, links or text" }
-        switch (model.preferences.mode, target) {
-        case (.instant, nil): return "Then choose a device to send it right away"
-        case (.instant, _): return "Every drop is sent immediately"
-        case (.collect, nil): return "Files, folders, images, links or text"
-        case (.collect, _): return "Collect as much as you like, then press Send"
-        }
+        if dropTarget != nil { return "It is sent right away" }
+        if state.drag == nil, !model.selection.isEmpty { return "Collect as much as you like, then press Send" }
+        return "Or drop it on a device to send it right away"
     }
 
     // MARK: Filled
@@ -86,6 +81,8 @@ struct ShelfView: View {
         }
         .scrollIndicators(.never)
         .defaultScrollAnchor(.trailing, for: .sizeChanges)
+        // The items scroll, so they give their space to the send button first.
+        .frame(minWidth: 82)
     }
 
     private var actions: some View {
@@ -108,17 +105,16 @@ struct ShelfView: View {
             } label: {
                 Label(sendTitle, systemImage: "paperplane.fill")
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 170)
-                    .fixedSize()
             }
+            .help(sendTitle)
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSend)
             .accessibilityIdentifier("send")
         }
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(1)
     }
 
     private var summary: String {

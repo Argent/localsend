@@ -2,13 +2,6 @@ import Foundation
 import IOKit
 import Observation
 
-public nonisolated enum SendMode: String, Codable, CaseIterable, Sendable {
-    /// Items gather on the shelf until the user presses Send.
-    case collect
-    /// Items are sent as soon as there is also a device to send them to.
-    case instant
-}
-
 public nonisolated enum ReceivePolicy: String, Codable, CaseIterable, Sendable {
     case everyone, favorites, nobody
 
@@ -79,7 +72,6 @@ public final class Preferences {
 
     // MARK: Only for this app
 
-    public var mode: SendMode { didSet { defaults.set(mode.rawValue, forKey: "mode") } }
     public var receivePolicy: ReceivePolicy {
         didSet { defaults.set(receivePolicy.rawValue, forKey: "receivePolicy") }
     }
@@ -107,7 +99,6 @@ public final class Preferences {
         }
         destination = Self.storedDestination(in: defaults) ?? Self.downloads
 
-        mode = choice(defaults.string(forKey: "mode"), .collect)
         receivePolicy = choice(defaults.string(forKey: "receivePolicy"), .everyone)
         playSounds = defaults.object(forKey: "playSounds") as? Bool ?? true
 

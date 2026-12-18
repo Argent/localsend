@@ -69,6 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSSound(named: sound)?.play()
         }
         model.keepsReception = { [self] in window.isVisible }
+        model.onCopy = { url in
+            guard Clipboard.copyImage(at: url) else { return false }
+            // The Trash keeps it, in case the user wants the file after all.
+            try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            return true
+        }
         model.onReceivedFiles = { urls in
             // Lets the folder in the Dock bounce.
             for url in urls {
@@ -183,10 +189,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
+    @objc func changeName(_ sender: Any?) {
+        showMainWindow(sender)
+        state.sheet = .name
+    }
     @objc func sendShelf(_ sender: Any?) { model.send() }
     @objc func clearShelf(_ sender: Any?) { model.clearShelf() }
-    @objc func selectCollect(_ sender: Any?) { model.preferences.mode = .collect }
-    @objc func selectInstant(_ sender: Any?) { model.preferences.mode = .instant }
     @objc func refresh(_ sender: Any?) { model.refresh() }
     @objc func openDestination(_ sender: Any?) { NSWorkspace.shared.open(model.preferences.destination) }
 
@@ -210,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     item("About LocalSend", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
                     .separator(),
                     item("Settings…", #selector(showSettings(_:)), ","),
+                    item("Change Device Name…", #selector(changeName(_:))),
                     .separator(),
                     item("Hide LocalSend", #selector(NSApplication.hide(_:)), "h"),
                     item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
@@ -244,9 +253,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu(
                 "View",
                 [
-                    item("Collect", #selector(selectCollect(_:)), "1"),
-                    item("Instant", #selector(selectInstant(_:)), "2"),
-                    .separator(),
                     item("Search for Devices", #selector(refresh(_:)), "r"),
                     item("Connect to Address…", #selector(MainWindow.connectToAddress(_:)), "k"),
                 ]),

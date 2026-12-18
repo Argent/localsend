@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A device on the network.
 public nonisolated struct Device: Codable, Equatable, Identifiable, Sendable {
@@ -76,6 +77,12 @@ public nonisolated struct IncomingRequest: Codable, Equatable, Identifiable, Sen
     public var id: String { sessionId }
     public var totalBytes: Int64 { files.reduce(0) { $0 + $1.size } }
     public var symbol: String { Device.symbol(kind: kind, model: model) }
+    /// Whether the request is for one image, which can go to the clipboard.
+    public var isSingleImage: Bool {
+        guard files.count == 1, message == nil else { return false }
+        let type = UTType(filenameExtension: (files[0].name as NSString).pathExtension)
+        return type?.conforms(to: .image) ?? files[0].mime.hasPrefix("image/")
+    }
 
     public init(
         sessionId: String, alias: String, model: String? = nil, kind: String = "mobile",

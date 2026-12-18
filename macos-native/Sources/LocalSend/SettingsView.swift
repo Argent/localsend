@@ -45,12 +45,6 @@ struct SettingsView: View {
                     .help("Senders have to enter this PIN")
                 Toggle("Keep a history", isOn: $preferences.savesHistory)
             }
-            Section("Sending") {
-                Picker("Mode", selection: $preferences.mode) {
-                    Text("Collect, then send").tag(SendMode.collect)
-                    Text("Send instantly").tag(SendMode.instant)
-                }
-            }
             Section {
                 Picker("Appearance", selection: $preferences.theme) {
                     ForEach(Theme.allCases, id: \.self) { Text($0.title) }
@@ -67,6 +61,8 @@ struct SettingsView: View {
             name = preferences.deviceName
             pin = preferences.pin
         }
+        // The name can change in the main window, too.
+        .onChange(of: preferences.deviceName) { name = preferences.deviceName }
         .onDisappear(perform: apply)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in apply() }
     }
@@ -75,10 +71,12 @@ struct SettingsView: View {
     /// are not applied with every key press.
     private func apply() {
         let preferences = model.preferences
-        guard !name.isEmpty, name != preferences.deviceName || pin != preferences.pin else { return }
-        preferences.deviceName = name
-        preferences.pin = pin
-        model.restart()
+        if pin != preferences.pin {
+            preferences.pin = pin
+            model.restart()
+        }
+        model.rename(to: name)
+        name = preferences.deviceName
     }
 
     private func chooseFolder() {

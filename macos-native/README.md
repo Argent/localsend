@@ -37,11 +37,11 @@ To update the app, run `brew upgrade --cask localsend-native`. Do step 3 again i
 
 ## Use
 
-- **Drop first:** Drop items anywhere on the window. Click a device.
-- **Device first:** Click a device. Drop items anywhere on the window.
-- **Collect mode:** Items stay on the shelf until you press Send.
-- **Instant mode:** An item goes to the selected device as soon as you drop it. If no device is selected, the item goes to the device that you click next.
+- **Send at once:** Drop items on a device. LocalSend sends them immediately.
+- **Collect:** Drop items anywhere else on the window, paste them, or click +. They stay on the shelf. Click one or more devices, then click Send.
 - **Receive:** A request appears in the main window, and in a panel when you use another app. What you received stays in the main window until you close it. You can drag it from there.
+- **Text:** The notification has Copy and Save. Save writes the text to a file in the folder for received files.
+- **Single images:** The request has Decline, Copy and Save. Copy puts the image on the clipboard and moves the file to the Trash. Save keeps the file. After you receive an image, you can also copy it from the notification.
 - **Finder:** Right-click an item and choose "Send to LocalSend". Click a device in the window that opens. The click sends the item.
 - **Dock and menu bar:** Drop items on one of the icons to open the same window.
 - **Share menu:** Choose LocalSend to open the same window.

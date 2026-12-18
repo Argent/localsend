@@ -61,6 +61,7 @@ struct IncomingView: View {
         case .asking, .message, .failed: request.alias
         case .receiving: "Receiving \(request.what)"
         case .received(let urls): urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) items"
+        case .copied(let name): name
         }
     }
 
@@ -72,6 +73,7 @@ struct IncomingView: View {
             let received = Int64(Double(request.totalBytes) * fraction)
             return "\(size(received)) of \(size(request.totalBytes)) from \(request.alias)"
         case .received: return "Received from \(request.alias)"
+        case .copied: return "Copied to the clipboard. From \(request.alias)"
         case .message(let message), .failed(let message): return message
         }
     }
@@ -86,6 +88,11 @@ struct IncomingView: View {
                     .draggable(url)
                     .help("Drag “\(url.lastPathComponent)” to another app")
             }
+        case .copied:
+            Image(systemName: "doc.on.clipboard.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(.tint)
+                .frame(width: 52, height: 52)
         case .message:
             Image(systemName: "text.bubble.fill")
                 .font(.system(size: 34))

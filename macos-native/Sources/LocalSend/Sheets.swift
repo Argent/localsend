@@ -59,7 +59,7 @@ struct TextSheet: View {
                 Button("Cancel", role: .cancel) { close() }
                     .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
-                Button(model.preferences.mode == .instant && !model.selection.isEmpty ? "Send" : "Add") {
+                Button("Add") {
                     close()
                     model.add([ShelfItem(.text(text))])
                 }
@@ -117,6 +117,62 @@ struct AddressSheet: View {
 
     private var isSearching: Bool { if case .searching = model.probe { true } else { false } }
     private func connect() { model.connect(to: address) }
+}
+
+struct NameSheet: View {
+    let model: AppModel
+    let close: () -> Void
+    @State private var name = ""
+    @State private var selection: TextSelection?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Device Name").font(.headline)
+            Text("Other devices see this Mac with this name.")
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                TextField("Device name", text: $name, selection: $selection)
+                    .field()
+                    .focused($isFocused)
+                    .onSubmit(save)
+                    .accessibilityIdentifier("name")
+                Button("Random Name", systemImage: "dice") {
+                    name = RandomName.make()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .help("Choose a random name")
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { close() }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", action: save)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .onAppear {
+            name = model.preferences.deviceName
+            selection = TextSelection(range: name.startIndex..<name.endIndex)
+            isFocused = true
+        }
+    }
+
+    private var isEmpty: Bool { name.allSatisfy(\.isWhitespace) }
+
+    private func save() {
+        guard !isEmpty else { return }
+        model.rename(to: name)
+        close()
+    }
 }
 
 struct PINSheet: View {

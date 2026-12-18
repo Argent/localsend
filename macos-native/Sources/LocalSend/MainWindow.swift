@@ -7,7 +7,7 @@ import SwiftUI
 @Observable
 final class WindowState {
     enum Sheet: String, Identifiable {
-        case text, address
+        case text, address, name
         var id: String { rawValue }
     }
 
@@ -45,15 +45,11 @@ extension WindowState {
 final class MainWindow: GlassWindow, NSDraggingDestination {
     private let model: AppModel
     private let state: WindowState
-    private let modeGroup: NSToolbarItemGroup
     private var historyPopover: NSPopover?
 
     init(model: AppModel, state: WindowState) {
         self.model = model
         self.state = state
-        modeGroup = NSToolbarItemGroup(
-            itemIdentifier: .mode, titles: ["Collect", "Instant"], selectionMode: .selectOne,
-            labels: ["Collect", "Instant"], target: nil, action: nil)
         super.init(
             size: NSSize(width: 640, height: 600), styleMask: [.closable, .miniaturizable, .resizable],
             content: RootView(model: model, state: state))
@@ -65,33 +61,12 @@ final class MainWindow: GlassWindow, NSDraggingDestination {
         setFrameAutosaveName("Main")
         registerForDraggedTypes(DropReader.types)
 
-        modeGroup.target = self
-        modeGroup.action = #selector(modeSelected)
-        for (item, tip) in zip(
-            modeGroup.subitems,
-            [
-                "Collect items, then press Send",
-                "Send as soon as an item is dropped and a device is selected",
-            ])
-        {
-            item.toolTip = tip
-        }
         let toolbar = NSToolbar(identifier: "Main")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        toolbar.centeredItemIdentifiers = [.mode]
         self.toolbar = toolbar
         toolbarStyle = .unified
-
-        onChanges { [weak self] in
-            guard let self else { return }
-            modeGroup.selectedIndex = model.preferences.mode == .collect ? 0 : 1
-        }
-    }
-
-    @objc private func modeSelected() {
-        model.preferences.mode = modeGroup.selectedIndex == 1 ? .instant : .collect
     }
 
     // MARK: Adding items
@@ -177,14 +152,13 @@ final class MainWindow: GlassWindow, NSDraggingDestination {
 }
 
 extension NSToolbarItem.Identifier {
-    static let mode = Self("mode")
     static let add = Self("add")
     static let history = Self("history")
 }
 
 extension MainWindow: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.mode, .flexibleSpace, .history, .add]
+        [.flexibleSpace, .history, .add]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -196,7 +170,6 @@ extension MainWindow: NSToolbarDelegate {
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         switch identifier {
-        case .mode: return modeGroup
         case .add:
             let item = NSMenuToolbarItem(itemIdentifier: .add)
             item.label = "Add"

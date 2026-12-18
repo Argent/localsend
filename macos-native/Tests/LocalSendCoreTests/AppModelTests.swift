@@ -54,13 +54,13 @@ struct AppModelTests {
             ], message: message)
     }
 
-    // MARK: Collect mode
+    // MARK: Collecting
 
     @Test func collectDropFirstThenSelect() async throws {
         model.add([text("a")])
         model.add([text("b")])
         model.click(phone)
-        #expect(engine.sends.isEmpty, "collect mode never sends by itself")
+        #expect(engine.sends.isEmpty, "the shelf is only sent with Send")
         #expect(model.canSend)
         model.send()
         let send = try await engine.sends(1)[0]
@@ -79,15 +79,6 @@ struct AppModelTests {
         #expect(try await engine.sends(1)[0].items.count == 2)
     }
 
-    @Test func collectDropOnDeviceOnlySelectsIt() async throws {
-        model.click(tablet)
-        model.add([text("a")], to: phone)
-        #expect(model.selection == [phone])
-        #expect(model.shelf.count == 1)
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(engine.sends.isEmpty)
-    }
-
     @Test func sendNeedsItemsAndDevice() {
         model.send()
         #expect(!model.canSend)
@@ -98,19 +89,20 @@ struct AppModelTests {
         #expect(model.shelf.count == 1)
     }
 
-    // MARK: Instant mode
+    // MARK: Dropping on a device
 
-    @Test func instantSelectFirstThenEveryDropSends() async throws {
-        model.preferences.mode = .instant
-        model.click(phone)
-        model.add([text("a")])
+    @Test func dropOnDeviceSendsAndKeepsTheShelf() async throws {
+        model.click(tablet)
+        model.add([text("on the shelf")])
+        model.add([text("a")], to: phone)
         let first = try await engine.sends(1)[0]
+        #expect(first.fingerprint == "P")
         #expect(first.items == [.text("a")])
-        #expect(model.shelf.isEmpty)
-        #expect(model.selection == [phone], "stays selected for the next drop")
+        #expect(model.shelf.map(\.content) == [.text("on the shelf")])
+        #expect(model.selection == [tablet], "the selection is for the shelf")
 
         // A device only takes one transfer at a time.
-        model.add([text("b")])
+        model.add([text("b")], to: phone)
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.sends.count == 1)
         #expect(model.queuedCount(for: "P") == 1)
@@ -118,38 +110,12 @@ struct AppModelTests {
         #expect(try await engine.sends(2)[1].items == [.text("b")])
     }
 
-    @Test func instantDropFirstThenClickSends() async throws {
-        model.preferences.mode = .instant
+    @Test func clickingADeviceOnlySelectsIt() async throws {
         model.add([text("a")])
-        #expect(model.shelf.count == 1)
         model.click(phone)
-        #expect(try await engine.sends(1)[0].fingerprint == "P")
-        #expect(model.shelf.isEmpty)
-    }
-
-    @Test func instantDropOnDeviceSends() async throws {
-        model.preferences.mode = .instant
-        model.add([text("a")], to: tablet)
-        #expect(try await engine.sends(1)[0].fingerprint == "T")
-    }
-
-    @Test func instantDropWaitsWhenTheSelectedDeviceIsGone() async throws {
-        model.preferences.mode = .instant
-        model.click(phone)
-        var gone = phone
-        gone.online = false
-        engine.onEvent(.devices([gone, tablet]))
-        model.add([text("a")])
-        #expect(model.shelf.count == 1)
-        #expect(model.transfers.isEmpty)
-    }
-
-    @Test func switchingToInstantSendsNothing() async throws {
-        model.click(phone)
-        model.add([text("a")])
-        model.preferences.mode = .instant
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.sends.isEmpty)
+        #expect(model.shelf.count == 1)
     }
 
     // MARK: Devices
@@ -334,7 +300,7 @@ struct AppModelTests {
         model.sendPicked(to: phone)
         model.sendPicked(to: phone)
         let sends = try await engine.sends(1)
-        #expect(sends[0].items == [.text("a"), .text("b")], "also in collect mode")
+        #expect(sends[0].items == [.text("a"), .text("b")])
         #expect(model.shelf.count == 1, "the shelf is not affected")
         model.sendPicked(to: tablet)
         let both = try await engine.sends(2)
@@ -384,6 +350,50 @@ struct AppModelTests {
                 failedFiles: 0, error: nil))
         #expect(model.reception?.state == .received([URL(filePath: "/tmp/a"), URL(filePath: "/tmp/b")]))
         #expect(model.history.map(\.path) == ["/tmp/a", "/tmp/b"])
+    }
+
+    @Test func copiesASingleImageInsteadOfKeepingIt() {
+        var image = request(id: "I")
+        image.files = [IncomingFile(id: "1", name: "Beach.HEIC", size: 3, mime: "application/octet-stream")]
+        #expect(image.isSingleImage)
+        #expect(!request().isSingleImage, "two files")
+        var copied: [URL] = []
+        var copies = true
+        model.onCopy = { copied.append($0); return copies }
+        func receive() {
+            engine.onEvent(
+                .receiveEnded(
+                    sessionId: "I", outcome: .finished, paths: ["/tmp/Beach.HEIC"], finishedFiles: 1,
+                    failedFiles: 0, error: nil))
+        }
+
+        engine.onEvent(.incoming(image))
+        model.accept(copying: true)
+        #expect(engine.commands.last == .answer(sessionId: "I", accept: ["1"]))
+        receive()
+        #expect(copied == [URL(filePath: "/tmp/Beach.HEIC")])
+        #expect(model.reception?.state == .copied("Beach.HEIC"))
+        #expect(model.history.isEmpty, "there is no file to show")
+
+        // When the clipboard does not take it, the file stays.
+        copies = false
+        engine.onEvent(.incoming(image))
+        model.accept(copying: true)
+        receive()
+        #expect(model.reception?.state == .received([URL(filePath: "/tmp/Beach.HEIC")]))
+        #expect(model.history.count == 1)
+
+        // Save keeps the file.
+        engine.onEvent(.incoming(image))
+        model.accept()
+        receive()
+        #expect(copied.count == 2)
+        #expect(model.reception?.state == .received([URL(filePath: "/tmp/Beach.HEIC")]))
+
+        // Only a single image is copied.
+        engine.onEvent(.incoming(request()))
+        model.accept(copying: true)
+        #expect(model.reception?.copies == false)
     }
 
     @Test func keepsWhatWasReceivedInTheMainWindow() async throws {
@@ -446,6 +456,32 @@ struct AppModelTests {
         #expect(model.reception?.state == .message("hi"))
         #expect(model.history.first?.name == "hi")
         #expect(model.history.first?.isMessage == true)
+    }
+
+    @Test func savesMessages() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        model.preferences.setDestination(folder)
+        var saved: [URL] = []
+        model.onReceivedFiles = { saved += $0 }
+
+        engine.onEvent(.incoming(request(message: "Shopping: milk/eggs\nand bread")))
+        model.saveMessage()
+        let url = folder.appending(path: "Shopping milk eggs.txt")
+        #expect(model.reception?.state == .received([url]))
+        #expect(try String(contentsOf: url, encoding: .utf8) == "Shopping: milk/eggs\nand bread")
+        #expect(saved == [url])
+
+        model.saveMessage()
+        #expect(saved.count == 1, "only a message is saved")
+
+        engine.onEvent(.incoming(request(id: "S2", message: "Shopping: milk/eggs\nand more")))
+        model.saveMessage()
+        #expect(model.reception?.state == .received([folder.appending(path: "Shopping milk eggs 2.txt")]))
+        #expect(try AppModel.save("...", in: folder).lastPathComponent == "Text.txt")
+        let missing = folder.appending(path: "Received")
+        #expect(try AppModel.save("x", in: missing) == missing.appending(path: "x.txt"), "the folder is made")
     }
 
     @Test func abortedRequestsDisappear() {
@@ -520,6 +556,17 @@ struct AppModelTests {
 
     // MARK: Engine
 
+    @Test func renames() {
+        model.rename(to: "  ")
+        model.rename(to: model.preferences.deviceName)
+        #expect(engine.configs.count == 1, "there is nothing to change")
+        model.rename(to: " Kitchen Mac\n")
+        #expect(model.preferences.deviceName == "Kitchen Mac")
+        #expect(engine.configs.last?.alias == "Kitchen Mac")
+        model.rename(to: String(repeating: "x", count: 100))
+        #expect(model.preferences.deviceName.count == 40)
+    }
+
     @Test func restartsWaitForTransfers() async throws {
         let id = try await startTransfer()
         model.restart()
@@ -550,11 +597,9 @@ struct AppModelTests {
     @Test func historyAndPreferencesSurviveRestarts() {
         let name = UUID().uuidString
         let first = Preferences(defaults: UserDefaults(suiteName: name)!)
-        first.mode = .instant
         first.receivePolicy = .favorites
         first.favorites = [Favorite(fingerprint: "x", ip: "10.0.0.1", port: 1, alias: "X")]
         let second = Preferences(defaults: UserDefaults(suiteName: name)!)
-        #expect(second.mode == .instant)
         #expect(second.receivePolicy == .favorites)
         #expect(second.favorites == first.favorites)
 

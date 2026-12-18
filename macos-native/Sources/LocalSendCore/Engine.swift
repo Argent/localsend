@@ -74,7 +74,7 @@ private nonisolated final class EngineHost: @unchecked Sendable {
                     do {
                         sink.deliver(try JSONDecoder().decode(EngineEvent.self, from: data))
                     } catch {
-                        NSLog("LocalSend: invalid engine event: \(error)")
+                        NSLog("LocalSend: invalid engine event: %@", "\(error)")
                     }
                 }, Unmanaged.passUnretained(sink).toOpaque())
         }

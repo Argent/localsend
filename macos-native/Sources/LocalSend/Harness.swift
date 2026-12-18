@@ -10,6 +10,15 @@
 
         static func start(_ app: AppDelegate) {
             setvbuf(stdout, nil, _IOLBF, 0)
+            // Never the user's clipboard, and never the user's Trash.
+            app.model.onCopy = { url in
+                let pasteboard = NSPasteboard.withUniqueName()
+                let isCopied = Clipboard.copyImage(at: url, to: pasteboard)
+                print("copied \(url.lastPathComponent) \(pasteboard.types?.map(\.rawValue) ?? [])")
+                pasteboard.releaseGlobally()
+                try? FileManager.default.removeItem(at: url)
+                return isCopied
+            }
             FileHandle.standardInput.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { handle.readabilityHandler = nil }
@@ -38,7 +47,6 @@
             case "event":
                 let json = Data(words.dropFirst().joined(separator: " ").utf8)
                 model.inject(try! JSONDecoder().decode(EngineEvent.self, from: json))
-            case "mode": model.preferences.mode = .init(rawValue: words[1])!
             // Presses a control by its identifier or label, like VoiceOver does.
             case "press": press(words.dropFirst().joined(separator: " "))
             case "click":
@@ -83,6 +91,8 @@
                     window.becomeMain()
                     window.invalidateShadow()
                 }
+            case "type": NSApp.windows.compactMap { $0.firstResponder as? NSTextView }.first?.insertText(
+                words.dropFirst().joined(separator: " "), replacementRange: NSRange(location: NSNotFound, length: 0))
             case "panel": print("panel=\(app.panel.isVisible)")
             case "hide": app.window.close()
             case "show": app.window.orderFrontRegardless()
@@ -91,11 +101,20 @@
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(words[1], forType: .string)
             case "paste": app.window.paste(nil)
+            // As if the user chose files with "Add Files…".
+            case "add": model.add(words.dropFirst().map { ShelfItem(.file(URL(fileURLWithPath: $0))) })
+            // What Copy puts on the clipboard for an image, on another pasteboard.
+            case "copyimage":
+                let pasteboard = NSPasteboard.withUniqueName()
+                Clipboard.copyImage(at: URL(filePath: words[1]), to: pasteboard)
+                let types = pasteboard.types ?? []
+                print("copied \(types.map { "\($0.rawValue)=\(pasteboard.data(forType: $0)?.count ?? 0)" })")
+                pasteboard.releaseGlobally()
             case "quit": NSApp.terminate(nil)
             case "state":
                 print(
                     """
-                    state mode=\(model.preferences.mode) status=\(model.status) \
+                    state status=\(model.status) \
                     devices=\(model.devices.map(\.alias)) selected=\(model.selection.map(\.alias)) \
                     shelf=\(model.shelf.map(\.name)) \
                     transfers=\(model.transfers.map { "\($0.deviceName):\($0.state)" }) \

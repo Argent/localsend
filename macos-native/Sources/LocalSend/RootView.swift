@@ -17,7 +17,7 @@ struct RootView: View {
             }
             ShelfView(model: model, state: state)
                 .padding(.horizontal, 18)
-            FooterView(model: model)
+            FooterView(model: model, state: state)
                 .padding(.vertical, 10)
         }
         .animation(.spring(duration: 0.4, bounce: 0.2), value: model.reception?.id)
@@ -39,6 +39,7 @@ struct RootView: View {
                 switch sheet {
                 case .text: TextSheet(model: model) { state.sheet = nil }
                 case .address: AddressSheet(model: model) { state.sheet = nil }
+                case .name: NameSheet(model: model) { state.sheet = nil }
                 }
             } else if let pinTransfer = model.pinTransfer {
                 PINSheet(model: model, transfer: pinTransfer).id(pinTransfer.id)
@@ -84,6 +85,7 @@ struct RadarView: View {
 
 struct FooterView: View {
     let model: AppModel
+    let state: WindowState
 
     var body: some View {
         @Bindable var preferences = model.preferences
@@ -93,6 +95,7 @@ struct FooterView: View {
             }
             .pickerStyle(.inline)
             Divider()
+            Button("Change Device Name…") { state.sheet = .name }
             Button("Settings…") { NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil) }
         } label: {
             HStack(spacing: 6) {
@@ -111,7 +114,7 @@ struct FooterView: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Who can send to this Mac")
+        .help("The name of this Mac, and who can send to it")
         .accessibilityLabel(text)
         .accessibilityIdentifier("receivePolicy")
     }

@@ -36,18 +36,22 @@ public struct Reception: Identifiable, Equatable {
         case asking
         case receiving(fraction: Double)
         case received([URL])
+        /// The image with this name is on the clipboard, and not kept as a file.
+        case copied(String)
         case message(String)
         case failed(String)
     }
 
     public let request: IncomingRequest
     public internal(set) var state: State
+    /// Whether the received image goes to the clipboard instead of the folder.
+    public internal(set) var copies = false
 
     public var id: String { request.id }
     public var isOver: Bool {
         switch state {
         case .asking, .receiving: false
-        case .received, .message, .failed: true
+        case .received, .copied, .message, .failed: true
         }
     }
 }
@@ -125,6 +129,9 @@ public final class AppModel {
     @ObservationIgnored public var onFeedback: (Feedback) -> Void = { _ in }
     /// Called with the files and folders of a finished transfer.
     @ObservationIgnored public var onReceivedFiles: ([URL]) -> Void = { _ in }
+    /// Puts a received image on the clipboard and removes the file. Returns
+    /// whether the image is on the clipboard.
+    @ObservationIgnored public var onCopy: (URL) -> Bool = { _ in false }
 
     @ObservationIgnored private var sizeTask: Task<Void, Never>?
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
@@ -210,6 +217,14 @@ public final class AppModel {
         }
     }
 
+    /// Changes the name that other devices see.
+    public func rename(to name: String) {
+        let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !name.isEmpty, name != preferences.deviceName else { return }
+        preferences.deviceName = name
+        restart()
+    }
+
     public var hasActiveTransfers: Bool {
         if let reception, !reception.isOver { return true }
         return transfers.contains(where: \.isActive)
@@ -257,9 +272,6 @@ public final class AppModel {
     public func click(_ device: Device, extend: Bool = false) {
         if extend {
             selected.formSymmetricDifference([device.id])
-        } else if preferences.mode == .instant, !shelf.isEmpty {
-            selected = [device.id]
-            send()
         } else if selection.map(\.id) == [device.id] {
             selected = []
         } else {
@@ -316,15 +328,18 @@ public final class AppModel {
 
     // MARK: Shelf
 
-    /// The user added items: by dropping them (on `device`, or anywhere else),
-    /// by pasting them or by choosing files.
+    /// The user added items: by dropping them anywhere, by pasting them or by
+    /// choosing files. Items dropped on a device go to it at once, and the
+    /// shelf stays as it is.
     public func add(_ items: [ShelfItem], to device: Device? = nil) {
-        if let device, !selected.contains(device.id) { selected = [device.id] }
+        if let device {
+            if !items.isEmpty { send(items, to: device) }
+            return
+        }
         for item in items where !shelf.contains(where: { $0.content == item.content }) {
             shelf.append(item)
         }
         shelfChanged()
-        if preferences.mode == .instant, !items.isEmpty { send() }
     }
 
     public func remove(_ item: ShelfItem) {
@@ -578,9 +593,12 @@ public final class AppModel {
         }
     }
 
-    public func accept() {
+    /// Accepts the request. With `copying`, a single image goes to the
+    /// clipboard when it arrives, and no file is kept.
+    public func accept(copying: Bool = false) {
         guard let reception, reception.state == .asking else { return }
         self.reception?.state = .receiving(fraction: 0)
+        self.reception?.copies = copying && reception.request.isSingleImage
         engine.send(.answer(sessionId: reception.id, accept: reception.request.files.map(\.id)))
     }
 
@@ -590,10 +608,46 @@ public final class AppModel {
         switch reception.state {
         case .asking: engine.send(.answer(sessionId: reception.id, accept: nil))
         case .receiving: engine.send(.cancelReceive(sessionId: reception.id))
-        case .received, .message, .failed: break
+        case .received, .copied, .message, .failed: break
         }
         show(nil)
         restartIfPending()
+    }
+
+    /// Saves the text that the reception shows as a file in the folder for
+    /// received files.
+    public func saveMessage() {
+        guard let reception, case .message(let message) = reception.state else { return }
+        do {
+            let url = try Self.save(message, in: preferences.destination)
+            show(Reception(request: reception.request, state: .received([url])))
+            onReceivedFiles([url])
+        } catch {
+            NSLog("LocalSend: cannot save the text: %@", "\(error)")
+            show(Reception(request: reception.request, state: .failed("The text could not be saved.")))
+        }
+    }
+
+    /// Writes `text` to a new file with a name from its first line.
+    nonisolated static func save(_ text: String, in folder: URL) throws -> URL {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        var name = String(line.map { "/:\\".contains($0) ? " " : $0 })
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        name = String(name.prefix(40)).trimmingCharacters(in: .whitespaces.union(.init(charactersIn: ".")))
+        if name.isEmpty { name = "Text" }
+        let data = Data(text.utf8)
+        // The engine makes the folder only when the first file arrives.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var number = 1
+        while true {
+            let url = folder.appending(path: number == 1 ? "\(name).txt" : "\(name) \(number).txt")
+            do {
+                try data.write(to: url, options: .withoutOverwriting)
+                return url
+            } catch CocoaError.fileWriteFileExists {
+                number += 1
+            }
+        }
     }
 
     /// The reception that comes from this device, when it is still news.
@@ -635,11 +689,18 @@ public final class AppModel {
     private func receiveEnded(
         _ sessionId: String, _ outcome: ReceiveOutcome, _ urls: [URL], failedFiles: Int, error: String?
     ) {
+        defer { restartIfPending() }
+        if outcome == .finished, urls.count == 1, let reception, reception.id == sessionId, reception.copies,
+            onCopy(urls[0])
+        {
+            show(Reception(request: reception.request, state: .copied(urls[0].lastPathComponent)))
+            onFeedback(.received)
+            return
+        }
         if !urls.isEmpty, let request = reception?.request, request.id == sessionId {
             addToHistory(urls.map { HistoryEntry(file: $0, sender: request.alias) })
             onReceivedFiles(urls)
         }
-        defer { restartIfPending() }
         guard let request = reception?.request, request.id == sessionId else { return }
         switch outcome {
         case .finished:
