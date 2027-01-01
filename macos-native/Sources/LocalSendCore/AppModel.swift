@@ -101,6 +101,8 @@ public final class AppModel {
     @ObservationIgnored private let network: NetworkOptions?
 
     public private(set) var status = EngineStatus.starting
+    /// The fingerprint by which other devices recognize this Mac. It is known when the engine runs.
+    public private(set) var fingerprint: String?
     public private(set) var allDevices: [Device] = []
     public private(set) var shelf: [ShelfItem] = []
     /// The size of the shelf in bytes, `nil` while it is being determined.
@@ -721,8 +723,9 @@ public final class AppModel {
 
     private func handle(_ event: EngineEvent) {
         switch event {
-        case .started(let port, _, let addresses, _):
+        case .started(let port, let fingerprint, let addresses, _):
             status = .running
+            self.fingerprint = fingerprint
             // The addresses of IPv6 are too long to type.
             let hosts = addresses.sorted { !$0.contains(":") && $1.contains(":") }
             link?.urls = hosts.compactMap { URL(string: "http://\($0.contains(":") ? "[\($0)]" : $0):\(port)") }

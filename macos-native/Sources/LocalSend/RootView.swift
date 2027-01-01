@@ -17,8 +17,7 @@ struct RootView: View {
             }
             ShelfView(model: model, state: state)
                 .padding(.horizontal, 18)
-            FooterView(model: model, state: state)
-                .padding(.vertical, 10)
+                .padding(.bottom, 18)
         }
         .animation(.spring(duration: 0.4, bounce: 0.2), value: model.reception?.id)
         .overlay {
@@ -48,11 +47,14 @@ struct RootView: View {
     }
 }
 
-/// Rings that spread from the shelf.
+/// Rings that spread from this Mac.
 struct RadarView: View {
     /// Whether the rings move.
     let isActive: Bool
     let isDragging: Bool
+    /// Where the rings start, in global coordinates. Without it, they start below the bottom edge.
+    var origin: CGPoint?
+    @State private var frame = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let spacing: CGFloat = 92
@@ -63,8 +65,10 @@ struct RadarView: View {
             let time = timeline.date.timeIntervalSinceReferenceDate
             let phase = isPaused ? 0 : (time / 3.2).truncatingRemainder(dividingBy: 1)
             Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height + 30)
-                let reach = hypot(size.width / 2, size.height)
+                let center =
+                    origin.map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
+                    ?? CGPoint(x: size.width / 2, y: size.height + 30)
+                let reach = hypot(max(center.x, size.width - center.x), center.y)
                 var radius = spacing * (0.6 + phase)
                 while radius < reach + spacing {
                     let circle = Path(
@@ -78,45 +82,54 @@ struct RadarView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-struct FooterView: View {
+/// This Mac, where the rings start: its name, and who can send to it.
+struct ThisMacView: View {
     let model: AppModel
     let state: WindowState
+    /// Receives the center of the avatar, in global coordinates.
+    let onMove: (CGPoint) -> Void
 
     var body: some View {
         @Bindable var preferences = model.preferences
-        Menu {
-            Picker("Receive From", selection: $preferences.receivePolicy) {
-                ForEach(ReceivePolicy.allCases, id: \.self) { Text($0.title) }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Button("Change Device Name…") { state.sheet = .name }
-            Button("Settings…") { NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil) }
-        } label: {
-            HStack(spacing: 6) {
+        VStack(spacing: 4) {
+            AvatarView(symbol: preferences.symbol, seed: model.fingerprint ?? preferences.deviceName, size: 40)
+                .onGeometryChange(for: CGPoint.self) { proxy in
+                    let frame = proxy.frame(in: .global)
+                    return CGPoint(x: frame.midX, y: frame.midY)
+                } action: { onMove($0) }
+            Text(preferences.deviceName)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+            HStack(spacing: 4) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(text)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                if case .running = model.status {
+                    Text("Receives from")
+                    Picker("Receives from", selection: $preferences.receivePolicy) {
+                        ForEach(ReceivePolicy.allCases, id: \.self) { Text($0.title) }
+                    }
+                    .pickerStyle(.menu)
+                    .buttonStyle(.borderless)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("receivePolicy")
+                } else {
+                    Text(text).lineLimit(1)
+                }
             }
             .font(.system(size: 12))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .contentShape(.capsule)
+            .foregroundStyle(.secondary)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("The name of this Mac, and who can send to it")
-        .accessibilityLabel(text)
-        .accessibilityIdentifier("receivePolicy")
+        .contextMenu {
+            Button("Change Device Name…") { state.sheet = .name }
+            Button("Settings…") { NSApp.sendAction(#selector(AppDelegate.showSettings(_:)), to: nil, from: nil) }
+        }
+        .help("This Mac. Other devices see it with this name.")
     }
 
     private var text: String {
@@ -125,9 +138,9 @@ struct FooterView: View {
         case .failed(let error): error
         case .running:
             switch model.preferences.receivePolicy {
-            case .everyone: "“\(model.preferences.deviceName)” receives from everyone"
-            case .favorites: "“\(model.preferences.deviceName)” receives from favorites only"
-            case .nobody: "“\(model.preferences.deviceName)” receives from no one"
+            case .everyone: "Receives from everyone"
+            case .favorites: "Receives from favorites only"
+            case .nobody: "Receives from no one"
             }
         }
     }

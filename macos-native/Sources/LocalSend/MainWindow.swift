@@ -55,7 +55,7 @@ final class MainWindow: GlassWindow, NSDraggingDestination {
             content: RootView(model: model, state: state))
         title = "LocalSend"
         titleVisibility = .hidden
-        contentMinSize = NSSize(width: 600, height: 460)
+        contentMinSize = NSSize(width: 600, height: 500)
         collectionBehavior = [.fullScreenNone]
         center()
         setFrameAutosaveName("Main")

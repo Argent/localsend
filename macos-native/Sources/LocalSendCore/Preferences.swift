@@ -131,6 +131,8 @@ public final class Preferences {
     }
     var deviceType: String? { defaults.string(forKey: "flutter.ls_device_type") }
     var deviceModel: String { defaults.string(forKey: "flutter.ls_device_model") ?? Mac.name }
+    /// The SF Symbol that other devices show for this Mac.
+    public var symbol: String { Device.symbol(kind: deviceType ?? "desktop", model: deviceModel) }
 
     // MARK: Identity
 

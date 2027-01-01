@@ -8,12 +8,29 @@ struct StageView: View {
 
     /// More devices than this do not fit on an arc.
     private static let arcLimit = 5
+    /// Where the rings start: the avatar of this Mac.
+    @State private var origin: CGPoint?
 
     var body: some View {
         let devices = model.devices
         ZStack {
-            RadarView(isActive: devices.isEmpty || state.drag != nil, isDragging: state.drag != nil)
+            RadarView(isActive: devices.isEmpty || state.drag != nil, isDragging: state.drag != nil, origin: origin)
                 .ignoresSafeArea()
+            VStack(spacing: 0) {
+                nearby(devices)
+                ThisMacView(model: model, state: state) { origin = $0 }
+                    .padding(.top, 6)
+                    .padding(.bottom, 14)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        .onTapGesture { withAnimation(.snappy) { model.clearSelection() } }
+        .animation(.spring(duration: 0.45, bounce: 0.25), value: devices.map(\.id))
+    }
+
+    @ViewBuilder private func nearby(_ devices: [Device]) -> some View {
+        Group {
             if devices.isEmpty {
                 SearchingView(model: model)
                     .transition(.opacity)
@@ -33,9 +50,6 @@ struct StageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(.rect)
-        .onTapGesture { withAnimation(.snappy) { model.clearSelection() } }
-        .animation(.spring(duration: 0.45, bounce: 0.25), value: devices.map(\.id))
     }
 
     private func cells(_ devices: [Device]) -> some View {
